@@ -12,8 +12,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,6 +157,8 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
             }
         }
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val artworkLimit = (maxHeight * .34f).coerceAtMost(300.dp)
     Column(Modifier.fillMaxSize()
         .onSizeChanged { playerHeightPx = it.height.toFloat() }
         .graphicsLayer { translationY = if (isFollowingFinger) fingerOffsetPx else playerExitOffset.value }
@@ -202,7 +202,7 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
                 }
             }
         }
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val outputLabelMaxWidth = maxWidth * .55f
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -228,9 +228,9 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
                 )
             }
         }
-        Spacer(Modifier.height(19.dp))
+        Spacer(Modifier.height(10.dp))
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val side = (maxWidth - 22.dp).coerceAtMost(440.dp)
+            val side = (maxWidth - 22.dp).coerceAtMost(artworkLimit)
             SoniqPlayerArtwork(
                 song,
                 player,
@@ -249,7 +249,7 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
                 )
             )
         }
-        Spacer(Modifier.height(23.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song?.title ?: "Sin canción", color = theme.foreground, fontFamily = SoniqHeadingFont, fontSize = 25.sp,
@@ -263,13 +263,18 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
                     modifier = Modifier.fillMaxWidth().then(if (marqueeEnabled)
                         Modifier.basicMarquee(initialDelayMillis = 1200, velocity = 22.dp) else Modifier))
             }
-            Box(Modifier.size(49.dp).background(Color(0xFFCFF5FF), CircleShape)
-                .border(1.dp, Color(0xFF8BD5EC), CircleShape)
-                .soniqClickable(CircleShape, enabled = song != null, onClick = player::toggleFavorite), contentAlignment = Alignment.Center) {
-                Text(if (song?.favorite == true) "♥" else "♡", color = Color(0xFF1C9BE3), fontSize = 24.sp)
+            Box(Modifier.size(48.dp).semantics {
+                    contentDescription = if (song?.favorite == true) "Quitar de favoritos" else "Agregar a favoritos"
+                }.soniqClickable(CircleShape, enabled = song != null, onClick = player::toggleFavorite),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).background(Color.White.copy(alpha = .58f), CircleShape)
+                    .border(1.dp, Color(0xFF8BD5EC), CircleShape), contentAlignment = Alignment.Center) {
+                    Text(if (song?.favorite == true) "♥" else "♡", color = Color(0xFF1C9BE3),
+                        fontSize = if (song?.favorite == true) 18.sp else 22.sp)
+                }
             }
         }
-        Spacer(Modifier.height(19.dp))
+        Spacer(Modifier.height(8.dp))
         Slider(value = progress.currentMs.toFloat().coerceIn(0f, progress.durationMs.coerceAtLeast(1).toFloat()),
             onValueChange = { player.seek(it.toInt()) }, valueRange = 0f..progress.durationMs.coerceAtLeast(1).toFloat(),
             enabled = progress.durationMs > 0, colors = SliderDefaults.colors(thumbColor = Color(0xFF1A9BE8),
@@ -279,7 +284,7 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
             Spacer(Modifier.weight(1f))
             Text(time(progress.durationMs), color = theme.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             SoniqTransportIcon("shuffle", Modifier.padding(8.dp).soniqClickable(CircleShape,
@@ -292,50 +297,28 @@ fun SoniqPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState,
                 enabled = song != null, onClick = player::toggleRepeat),
                 size = 36.dp, color = if (state.repeat) theme.accent else theme.foreground)
         }
-        Spacer(Modifier.height(27.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SoniqTransportIcon("volume", size = 21.dp, color = theme.muted)
-            Slider(value = state.volume, onValueChange = player::setVolume, modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = theme.foreground, activeTrackColor = theme.foreground))
-            Text("${(state.volume * 100).toInt()} %", color = theme.muted, fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace)
-            SoniqTransportIcon("volume", size = 21.dp, color = theme.muted)
-        }
-        Spacer(Modifier.height(27.dp))
-        Row(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF0A1A30), RoundedCornerShape(18.dp))
-            .soniqClickable(RoundedCornerShape(18.dp)) { showQueue = true }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0A1A30), RoundedCornerShape(16.dp))
+            .soniqClickable(RoundedCornerShape(16.dp)) { showQueue = true }
             .padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
             SoniqTransportIcon("queue", size = 25.dp, color = Color(0xFF5AC5F5))
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text("Cola de reproducción", color = Color.White, fontFamily = SoniqBodyFont,
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("${queue.size} canciones · Desde tu dispositivo", color = Color(0xFF8AA3BF),
+                Text("${queue.size} ${if (queue.size == 1) "canción" else "canciones"} · Ver cola", color = Color(0xFF8AA3BF),
                     fontSize = 9.sp, fontFamily = SoniqMonoFont)
             }
             Text("›", color = Color.White, fontSize = 20.sp)
         }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(16.dp))
+    }
     }
     if (showAudioOutput) {
         SoniqAudioOutputDialog(player, state.isPlaying) { showAudioOutput = false }
     }
-    if (showQueue) ModalBottomSheet(onDismissRequest = { showQueue = false }) {
-        Text("Cola de reproducción", fontSize = 22.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        LazyColumn(Modifier.heightIn(max = 500.dp)) {
-            items(queue, key = { it.id }) { item ->
-                Row(Modifier.fillMaxWidth().clickable {
-                    player.select(item, preserveQueue = true)
-                    showQueue = false
-                }.padding(horizontal = 20.dp, vertical = 13.dp)) {
-                    Text(item.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.id == song?.id) Text("≋", color = theme.accent)
-                }
-            }
-        }
-    }
+    if (showQueue) PlayerQueueSheet(queue, song?.id, theme, player) { showQueue = false }
 }
 
 @Composable

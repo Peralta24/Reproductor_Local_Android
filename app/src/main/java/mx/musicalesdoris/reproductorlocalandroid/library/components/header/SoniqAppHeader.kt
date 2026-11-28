@@ -23,7 +23,7 @@ import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqMonoFont
 
 @Composable
 fun SoniqAppHeader(theme: PlayerTheme, onImport: () -> Unit, onProfile: () -> Unit, onEqualizer: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(60.dp).background(
+    Row(Modifier.fillMaxWidth().height(48.dp).background(
         Brush.verticalGradient(listOf(SoniqPalette.pageTop, SoniqPalette.pageMiddle)))
         .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(32.dp).background(SoniqPalette.electricBlue, RoundedCornerShape(9.dp)),

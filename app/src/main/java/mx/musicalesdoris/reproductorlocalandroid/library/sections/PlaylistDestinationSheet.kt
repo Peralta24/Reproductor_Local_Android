@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +52,7 @@ import mx.musicalesdoris.reproductorlocalandroid.library.components.artwork.reme
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqBodyFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqHeadingFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
 
 @Composable
 fun PlaylistDestinationSheet(song: Song, playlists: List<Playlist>, player: PlayerViewModel,
@@ -57,8 +61,11 @@ fun PlaylistDestinationSheet(song: Song, playlists: List<Playlist>, player: Play
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogSystemBars(lightBars = theme.id == "soniq")
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(.76f)
                 .background(Brush.verticalGradient(listOf(Color(0xFFF3F7FC), SoniqPalette.pageTop, SoniqPalette.pageBottom)),
                     RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))

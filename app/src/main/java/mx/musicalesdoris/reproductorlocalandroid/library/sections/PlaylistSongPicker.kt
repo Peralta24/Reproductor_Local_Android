@@ -46,6 +46,7 @@ import mx.musicalesdoris.reproductorlocalandroid.library.components.artwork.reme
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqBodyFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqHeadingFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
 
 /** Category-first selector presentation; updates continue using the existing playlist song operation. */
 @Composable
@@ -73,6 +74,7 @@ fun PlaylistSongPicker(playlist: Playlist, songs: List<Song>, player: PlayerView
         usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false
     )) {
+        DialogSystemBars(lightBars = true)
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
             SoniqPalette.pageTop, SoniqPalette.pageMiddle, SoniqPalette.pageBottom
         ))).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp, vertical = 18.dp)) {

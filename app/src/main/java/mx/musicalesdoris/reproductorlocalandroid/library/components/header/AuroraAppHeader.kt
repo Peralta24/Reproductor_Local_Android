@@ -15,7 +15,7 @@ import mx.musicalesdoris.reproductorlocalandroid.PlayerTheme
 
 @Composable
 fun AuroraAppHeader(theme: PlayerTheme, onImport: () -> Unit, onPlayer: () -> Unit, onThemes: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).background(theme.secondaryAccent, CircleShape),
             contentAlignment = Alignment.Center) { Text("≋", color = Color.White, fontSize = 25.sp) }
         Spacer(Modifier.width(12.dp))

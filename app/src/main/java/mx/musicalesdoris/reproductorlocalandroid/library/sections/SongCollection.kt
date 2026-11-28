@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqBodyFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
+import mx.musicalesdoris.reproductorlocalandroid.PlayerState
 import mx.musicalesdoris.reproductorlocalandroid.PlayerTheme
 import mx.musicalesdoris.reproductorlocalandroid.PlayerViewModel
 import mx.musicalesdoris.reproductorlocalandroid.Song
@@ -89,7 +91,10 @@ fun SongCollection(songs: List<Song>, selectedId: String?, player: PlayerViewMod
     }
     pendingDelete?.let { song ->
         AlertDialog(onDismissRequest = { pendingDelete = null },
-            title = { Text("Eliminar canción", color = if (theme.id == "soniq") SoniqPalette.ink else theme.foreground) },
+            title = {
+                DialogSystemBars(lightBars = theme.id == "soniq")
+                Text("Eliminar canción", color = if (theme.id == "soniq") SoniqPalette.ink else theme.foreground)
+            },
             text = { Text(if (song.contentUri != null) "¿Quitar ${song.title} de la biblioteca? El archivo permanecerá en el dispositivo."
                 else "¿Eliminar ${song.title} del dispositivo?", color = if (theme.id == "soniq") SoniqPalette.secondaryText else theme.muted) },
             confirmButton = { TextButton(onClick = { player.delete(song); pendingDelete = null }) { Text("Eliminar") } },
@@ -110,7 +115,10 @@ private fun AddSongToPlaylistDialog(song: Song, player: PlayerViewModel, theme: 
     if (theme.id == "soniq") PlaylistDestinationSheet(song, playlists, player, theme,
         onDismiss = onDismiss, onAdded = onAdded)
     else AlertDialog(onDismissRequest = onDismiss,
-            title = { Text("Agregar a una lista", color = if (theme.id == "soniq") SoniqPalette.ink else theme.foreground) },
+            title = {
+                DialogSystemBars(lightBars = theme.id == "soniq")
+                Text("Agregar a una lista", color = if (theme.id == "soniq") SoniqPalette.ink else theme.foreground)
+            },
             text = {
                 if (playlists.isEmpty()) Text("Todavía no tienes listas creadas.")
                 else LazyColumn(Modifier.heightIn(max = 320.dp)) {

@@ -25,6 +25,7 @@ import mx.musicalesdoris.reproductorlocalandroid.library.components.navigation.L
 import mx.musicalesdoris.reproductorlocalandroid.library.components.miniplayer.MiniPlayer
 import mx.musicalesdoris.reproductorlocalandroid.library.sections.*
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
 
 /** Matches the iOS composition: one header, one navigation bar and one mini player. */
 @Composable
@@ -51,7 +52,7 @@ fun LibraryScreen(theme: PlayerTheme, songs: List<Song>, state: PlayerState, pla
             if (theme.id == "soniq") SoniqPalette.pageMiddle else theme.background,
             if (theme.id == "soniq") SoniqPalette.pageBottom else theme.bottomGlow
         )))) {
-        if (theme.id == "soniq") Spacer(Modifier.height(20.dp))
+        if (theme.id == "soniq") Spacer(Modifier.height(4.dp))
         when {
             creating || editing != null -> PlaylistEditorView(editing, player.library, theme,
                 onClose = { creating = false; editing = null }, modifier = Modifier.weight(1f))
@@ -99,7 +100,10 @@ fun LibraryScreen(theme: PlayerTheme, songs: List<Song>, state: PlayerState, pla
         else choosingSongs = null
     }
     deletePlaylist?.let { playlist ->
-        AlertDialog(onDismissRequest = { deletePlaylist = null }, title = { Text("Eliminar lista") },
+        AlertDialog(onDismissRequest = { deletePlaylist = null }, title = {
+            DialogSystemBars(lightBars = theme.id == "soniq")
+            Text("Eliminar lista")
+        },
             text = { Text("¿Eliminar ${playlist.title}?") },
             confirmButton = { TextButton(onClick = {
                 player.library.deletePlaylist(playlist.id)

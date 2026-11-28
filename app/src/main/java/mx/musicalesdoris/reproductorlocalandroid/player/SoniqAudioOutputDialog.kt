@@ -47,6 +47,7 @@ import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqBodyFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqHeadingFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqMonoFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
 
 @Composable
 fun SoniqAudioOutputDialog(
@@ -104,6 +105,7 @@ fun SoniqAudioOutputDialog(
             decorFitsSystemWindows = false
         )
     ) {
+        DialogSystemBars(lightBars = false)
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { dialogWindow?.setDimAmount(0f) }
         Box(Modifier.fillMaxSize()) {

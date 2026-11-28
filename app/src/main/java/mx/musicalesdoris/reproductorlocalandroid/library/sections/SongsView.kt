@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SongsView(songs: List<Song>, state: PlayerState, player: PlayerViewModel, theme: PlayerTheme) {
     var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(query) { listState.scrollToItem(0) }
     val visible = remember(songs, query) {
         if (query.isBlank()) songs else songs.filter { it.title.contains(query, true) ||
             it.artist?.contains(query, true) == true || it.album?.contains(query, true) == true }
@@ -44,29 +47,36 @@ fun SongsView(songs: List<Song>, state: PlayerState, player: PlayerViewModel, th
     }
     Column(Modifier.fillMaxSize()) {
         if (theme.id == "soniq") {
-            SoniqStatsCard(songs, player, theme, Modifier.padding(top = 10.dp))
-            Spacer(Modifier.height(12.dp))
             SoniqSearchField(query, { query = it })
-            Spacer(Modifier.height(22.dp))
-            Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Colección completa", color = SoniqPalette.ink, fontFamily = SoniqHeadingFont,
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("$visibleCountLabel canciones",
-                    color = SoniqPalette.electricBlue, fontFamily = SoniqBodyFont, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         } else {
-            Text("Tus canciones", color = theme.foreground, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
             androidx.compose.material3.OutlinedTextField(query, { query = it }, label = { Text("Buscar canciones") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(10.dp))
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
         SongCollection(visible, state.selectedId, player, theme,
             emptyTitle = if (query.isEmpty()) "No hay canciones" else "No se encontraron canciones",
-            modifier = Modifier.weight(1f), artworkRevision = songs)
+            modifier = Modifier.weight(1f), listState = listState,
+            headerContent = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (theme.id == "soniq") {
+                        SoniqStatsCard(songs, player, Modifier.padding(top = 10.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("Colección completa", color = SoniqPalette.ink, fontFamily = SoniqHeadingFont,
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("$visibleCountLabel canciones",
+                                color = SoniqPalette.electricBlue, fontFamily = SoniqBodyFont, fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    } else {
+                        Text("Tus canciones", color = theme.foreground, fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 12.dp))
+                    }
+                }
+            }, artworkRevision = songs)
     }
 }
 
@@ -89,7 +99,7 @@ private fun SoniqSearchField(query: String, onQueryChange: (String) -> Unit) {
 }
 
 @Composable
-private fun SoniqStatsCard(songs: List<Song>, player: PlayerViewModel, theme: PlayerTheme, modifier: Modifier = Modifier) {
+private fun SoniqStatsCard(songs: List<Song>, player: PlayerViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val stats by produceState<SongLibraryStats?>(null, songs, player.library) {
         val catalog = songs

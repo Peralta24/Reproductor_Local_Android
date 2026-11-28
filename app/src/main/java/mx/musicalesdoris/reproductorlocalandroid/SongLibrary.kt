@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.content.ContentUris
+import android.content.Intent
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
@@ -174,6 +175,22 @@ class SongLibrary(private val context: Context) {
     fun uriFor(song: Song): Uri = song.contentUri?.let(Uri::parse) ?: Uri.fromFile(fileFor(song))
     fun sizeFor(song: Song): Long = if (song.contentUri != null) song.sizeBytes else fileFor(song).length()
 
+    private fun mediaIdForUri(uri: Uri): Long? {
+        fun isExternalAudioUri(value: Uri) = value.authority == MediaStore.AUTHORITY &&
+            value.pathSegments.size == 4 && value.pathSegments[0].startsWith("external") &&
+            value.pathSegments[1] == "audio" && value.pathSegments[2] == "media"
+        if (isExternalAudioUri(uri))
+            return uri.lastPathSegment?.toLongOrNull()
+        if (uri.authority == "com.android.providers.media.documents" && DocumentsContract.isDocumentUri(context, uri))
+            return DocumentsContract.getDocumentId(uri).takeIf { it.startsWith("audio:") }
+                ?.substringAfter(':')?.toLongOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && DocumentsContract.isDocumentUri(context, uri))
+            return runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()
+                ?.takeIf(::isExternalAudioUri)
+                ?.lastPathSegment?.toLongOrNull()
+        return null
+    }
+
     /** Reconciles the system's audio index without copying the device's music. */
     fun scanDeviceMusic() {
         if (!deviceScanMutex.tryLock()) return
@@ -194,6 +211,9 @@ class SongLibrary(private val context: Context) {
                 }
             val found = mutableListOf<Song>()
             val oldByUri = _songs.value.mapNotNull { song -> song.contentUri?.let { it to song } }.toMap()
+            val oldByMediaId = _songs.value.mapNotNull { song ->
+                song.contentUri?.let { mediaIdForUri(Uri.parse(it)) }?.let { it to song }
+            }.toMap()
             val importedBySourceIdentity = _songs.value
                 .filter { it.contentUri == null && it.privateAudioFingerprint != null }
                 .mapNotNull { song -> song.importSourceIdentity?.let { it to song } }.toMap()
@@ -215,15 +235,13 @@ class SongLibrary(private val context: Context) {
                     val sourceIdentity = mediaStoreIdentity(uri, name, sizeBytes, dateAdded)
                     if ("media:$mediaId" in hidden || "mediaSourceKey:$sourceIdentity" in hidden) continue
                     val matchingImport = importedBySourceIdentity[sourceIdentity]
-                    val previous = oldByUri[uri]
+                    val previous = oldByUri[uri] ?: oldByMediaId[mediaId]
                     // Hash only a legacy imported/MediaStore pair that already exists in the catalog.
                     if (matchingImport != null && previous == null) continue
                     val verifiedImportFingerprint = matchingImport?.privateAudioFingerprint?.takeIf { fingerprint ->
                         sha256For(Uri.parse(uri)) == fingerprint
                     }
-                    val old = previous?.takeIf {
-                        it.fileName == name && it.sizeBytes == sizeBytes && it.importedAt == dateAdded
-                    }
+                    val old = previous?.takeIf { it.fileName == name && it.sizeBytes == sizeBytes }
                     val title = string(MediaStore.Audio.Media.TITLE)?.takeIf { it.isNotBlank() }
                         ?: name.substringBeforeLast('.', name)
                     val albumArtist = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
@@ -245,7 +263,7 @@ class SongLibrary(private val context: Context) {
                             else path.substringBeforeLast('/', "")
                         }?.takeIf { it.isNotBlank() },
                         metadataScanned = old?.metadataScanned ?: false,
-                        contentUri = uri, sizeBytes = sizeBytes, mediaAvailable = true,
+                        contentUri = old?.contentUri ?: uri, sizeBytes = sizeBytes, mediaAvailable = true,
                         albumArtist = albumArtist,
                         mediaAlbumId = number(MediaStore.Audio.AudioColumns.ALBUM_ID).takeIf { it >= 0 } ?: old?.mediaAlbumId,
                         mediaStoreVolume = volume,
@@ -294,7 +312,10 @@ class SongLibrary(private val context: Context) {
     @Synchronized fun markDeviceMediaUnavailable() {
         try {
             val current = _songs.value
-            val updated = markMediaStoreSnapshotUnavailable(current)
+            val updated = current.map { song ->
+                if (song.contentUri?.let { mediaIdForUri(Uri.parse(it)) } != null)
+                    song.copy(mediaAvailable = false) else song
+            }
             if (updated != current) {
                 saveSongs(updated)
                 _songs.value = updated
@@ -407,32 +428,36 @@ class SongLibrary(private val context: Context) {
         val failures = mutableListOf<String>()
         for (uri in uris) {
             val name = displayName(uri)
+            val uriString = uri.toString()
+            val mediaId = mediaIdForUri(uri)
             val sourceIdentity = mediaStoreIdentityFor(uri)
-            if (sourceIdentity != null && _songs.value.any { it.matchesMediaStoreIdentity(sourceIdentity) }) continue
-            val extension = name.substringAfterLast('.', "").takeIf { it != name }?.let { ".$it" } ?: ""
-            val fileName = UUID.randomUUID().toString() + extension
-            val destination = File(directory, fileName)
+            if (_songs.value.any { song -> song.contentUri == uriString ||
+                    (mediaId != null && song.contentUri?.let { mediaIdForUri(Uri.parse(it)) } == mediaId) == true ||
+                    (sourceIdentity != null && song.matchesMediaStoreIdentity(sourceIdentity)) }) continue
+            val permissionAlreadyHeld = context.contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission
+            }
+            var permissionTaken = false
+            var importedArtwork: String? = null
             try {
-                val digest = MessageDigest.getInstance("SHA-256")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    DigestInputStream(input, digest).use { digestInput ->
-                        destination.outputStream().use { output -> digestInput.copyTo(output) }
-                    }
-                } ?: error("No se pudo abrir el archivo")
-                val fingerprint = digest.digest().toHexString()
-                val matchingReference = _songs.value.firstOrNull { existing ->
-                    existing.contentUri == null && existing.privateAudioFingerprint == fingerprint &&
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                permissionTaken = true
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { } ?: error("No se pudo abrir el archivo")
+                val fingerprint = sha256For(uri)
+                val matchingReference = fingerprint?.let { hash -> _songs.value.firstOrNull { existing ->
+                    existing.contentUri == null && existing.privateAudioFingerprint == hash &&
                         !existing.mediaAvailable && !fileFor(existing).isFile && !existing.relinkDismissed
-                }
-                val alreadyImported = _songs.value.any { existing ->
-                    existing.contentUri == null && existing.privateAudioFingerprint == fingerprint &&
-                        existing.mediaAvailable && fileFor(existing).isFile
-                } || _pendingRelinks.value.any { it.importedSong.privateAudioFingerprint == fingerprint }
-                if (alreadyImported) {
-                    destination.delete()
+                } }
+                if (fingerprint != null && (_songs.value.any { existing ->
+                    existing.privateAudioFingerprint == fingerprint && existing.mediaAvailable
+                } || _pendingRelinks.value.any { it.importedSong.privateAudioFingerprint == fingerprint })) {
+                    if (!permissionAlreadyHeld) context.contentResolver.releasePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     continue
                 }
-                val song = readMetadata(destination, name, uri, sourceIdentity, fingerprint)
+                val song = readMetadata(uri, name).copy(importSourceIdentity = sourceIdentity,
+                    privateAudioFingerprint = fingerprint)
+                importedArtwork = song.artworkFileName
                 val updated = _songs.value + song
                 if (matchingReference != null) {
                     savePendingRelinks(_pendingRelinks.value + PendingSongRelink(matchingReference, song))
@@ -442,7 +467,10 @@ class SongLibrary(private val context: Context) {
                 }
                 added += song
             } catch (exception: Exception) {
-                destination.delete()
+                importedArtwork?.let { File(artworkDirectory, it).delete() }
+                if (permissionTaken && !permissionAlreadyHeld) runCatching {
+                    context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 failures += name
             }
         }
@@ -450,8 +478,7 @@ class SongLibrary(private val context: Context) {
         return added
     }
 
-    private fun readMetadata(file: File, name: String, uri: Uri, sourceIdentity: String?,
-                             fingerprint: String): Song {
+    private fun readMetadata(uri: Uri, name: String): Song {
         val retriever = MediaMetadataRetriever()
         val id = UUID.randomUUID().toString()
         var title = name.substringBeforeLast('.', name)
@@ -463,7 +490,7 @@ class SongLibrary(private val context: Context) {
         var track: Int? = null
         var artwork: String? = null
         try {
-            retriever.setDataSource(file.absolutePath)
+            retriever.setDataSource(context, uri)
             fun field(key: Int) = retriever.extractMetadata(key)?.trim()?.takeIf(String::isNotEmpty)
             title = field(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: title
             album = field(MediaMetadataRetriever.METADATA_KEY_ALBUM)
@@ -479,10 +506,15 @@ class SongLibrary(private val context: Context) {
         } catch (_: Exception) {
             // The audio file may still be playable without readable metadata.
         } finally { retriever.release() }
-        return Song(id, file.name, title, importedAt = System.currentTimeMillis(), durationMs = duration,
+        val size = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
+        return Song(id, name, title, importedAt = System.currentTimeMillis(), durationMs = duration,
             album = album, artist = artist, genre = genre, track = track, artworkFileName = artwork,
             sourceFolder = uri.path?.substringBeforeLast('/')?.takeIf { it.isNotBlank() }, metadataScanned = true,
-            importSourceIdentity = sourceIdentity, privateAudioFingerprint = fingerprint,
+            contentUri = uri.toString(), sizeBytes = size,
             albumArtist = albumArtist, albumArtistScanned = true)
     }
 
@@ -493,7 +525,10 @@ class SongLibrary(private val context: Context) {
         try {
             if (relink) {
                 val existing = _songs.value.firstOrNull { it.id == librarySongId }
-                val imported = pending.importedSong.takeIf { it.id == importedSongId && fileFor(it).isFile }
+                val imported = pending.importedSong.takeIf { it.id == importedSongId &&
+                    it.contentUri?.let { value -> runCatching {
+                        context.contentResolver.openFileDescriptor(Uri.parse(value), "r")?.use { true } == true
+                    }.getOrDefault(false) } == true }
                 if (existing == null || imported == null || existing.mediaAvailable || fileFor(existing).isFile ||
                     existing.privateAudioFingerprint == null || existing.privateAudioFingerprint != imported.privateAudioFingerprint) {
                     error("La referencia ya no coincide con el archivo importado")
@@ -525,7 +560,7 @@ class SongLibrary(private val context: Context) {
                     val item = array.getJSONObject(index)
                     val missing = _songs.value.firstOrNull { it.id == item.getString("librarySongId") } ?: continue
                     val imported = item.getJSONObject("importedSong").toSong()
-                    if (!missing.mediaAvailable && !fileFor(missing).isFile && fileFor(imported).isFile) {
+                    if (!missing.mediaAvailable && !fileFor(missing).isFile && imported.contentUri != null) {
                         add(PendingSongRelink(missing, imported))
                     }
                 }
@@ -585,8 +620,14 @@ class SongLibrary(private val context: Context) {
             _playlists.value = updatedPlaylists
             if (song.contentUri != null) {
                 val identity = mediaStoreIdentity(song.contentUri, song.fileName, song.sizeBytes, song.importedAt)
-                val hidden = hiddenMediaIds.getStringSet("hidden", emptySet()).orEmpty() + "mediaSourceKey:$identity"
+                val mediaId = mediaIdForUri(Uri.parse(song.contentUri))
+                val hidden = hiddenMediaIds.getStringSet("hidden", emptySet()).orEmpty() +
+                    "mediaSourceKey:$identity" + listOfNotNull(mediaId?.let { "media:$it" })
                 hiddenMediaIds.edit().putStringSet("hidden", hidden).apply()
+                if (updated.none { it.contentUri == song.contentUri }) {
+                    runCatching { context.contentResolver.releasePersistableUriPermission(
+                        Uri.parse(song.contentUri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
             }
             true
         } catch (exception: Exception) {
@@ -680,7 +721,10 @@ class SongLibrary(private val context: Context) {
                     val song = array.getJSONObject(i).toSong()
                     val privateFileExists = fileFor(song).isFile
                     add(song.copy(
-                        mediaAvailable = restoredMediaAvailability(song, privateFileExists),
+                        mediaAvailable = if (song.contentUri != null && mediaIdForUri(Uri.parse(song.contentUri)) == null)
+                            context.contentResolver.persistedUriPermissions.any {
+                                it.uri.toString() == song.contentUri && it.isReadPermission
+                            } else restoredMediaAvailability(song, privateFileExists),
                         importSourceIdentity = song.importSourceIdentity.takeIf { song.contentUri == null && privateFileExists }
                     ))
                 }
@@ -779,7 +823,8 @@ internal fun reconcileMediaStoreSnapshot(existing: List<Song>, visible: List<Son
             artworkFileName = current.artworkFileName ?: previous.artworkFileName,
             metadataScanned = previous.metadataScanned,
             mediaAvailable = true
-        ) } ?: previous.copy(mediaAvailable = false)
+        ) } ?: previous.copy(mediaAvailable = if (previous.contentUri.startsWith("content://media/")) false
+            else previous.mediaAvailable)
     } + refreshed.values
 }
 

@@ -47,7 +47,7 @@ fun ThemesScreen(theme: PlayerTheme, selectedId: String, themes: ThemeViewModel)
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                     androidx.compose.foundation.layout.Box(Modifier.widthIn(min = 62.dp).heightIn(min = 22.dp)
                         .background(if (selectedId == option.id && soniq) SoniqPalette.electricBlue
-                            else SoniqPalette.pageTop, RoundedCornerShape(6.dp))
+                             else SoniqPalette.pageTop, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
                         Text(if (selectedId == option.id) "ACTUAL" else "DISPONIBLE",
                             color = if (selectedId == option.id && soniq) androidx.compose.ui.graphics.Color.White else theme.accent,

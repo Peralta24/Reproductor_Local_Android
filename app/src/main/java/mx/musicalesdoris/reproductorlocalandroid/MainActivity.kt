@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +50,7 @@ import mx.musicalesdoris.reproductorlocalandroid.player.ThemedPlayerScreen
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.ReproductorLocalAndroidTheme
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqHeadingFont
 import mx.musicalesdoris.reproductorlocalandroid.ui.theme.SoniqPalette
+import mx.musicalesdoris.reproductorlocalandroid.ui.theme.DialogSystemBars
 
 class MainActivity : ComponentActivity() {
     private val player: PlayerViewModel by viewModels()
@@ -78,8 +80,13 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         handleAction(intent)
         if (ContextCompat.checkSelfPermission(this, requiredAudioPermission()) != PackageManager.PERMISSION_GRANTED)
             audioPermission.launch(requiredAudioPermission())
@@ -90,6 +97,8 @@ class MainActivity : ComponentActivity() {
                 val insets = WindowCompat.getInsetsController(window, window.decorView)
                 insets.isAppearanceLightStatusBars = theme.id == "soniq"
                 insets.isAppearanceLightNavigationBars = theme.id == "soniq"
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+                    window.navigationBarColor = (if (theme.id == "soniq") SoniqPalette.pageBottom else theme.background).toArgb()
             }
             ReproductorLocalAndroidTheme(
                 darkTheme = theme.id != "soniq",
@@ -163,7 +172,7 @@ private fun AppScreen(player: PlayerViewModel, themes: ThemeViewModel, theme: Pl
     val contentScreen = if (screen == "player") screenHistory.lastOrNull { it != "player" } ?: "library" else screen
     BackHandler(enabled = screen != "library" && error == null) { navigateBack() }
     if (error != null) AlertDialog(onDismissRequest = player::clearError,
-        title = { Text("Error") }, text = { Text(error) },
+        title = { DialogSystemBars(lightBars = theme.id == "soniq"); Text("Error") }, text = { Text(error) },
         confirmButton = { TextButton(onClick = player::clearError) { Text("Aceptar") } })
     else pendingRelinks.firstOrNull()?.let { pending ->
         val textColor = if (theme.id == "soniq") SoniqPalette.ink else theme.foreground
@@ -172,7 +181,7 @@ private fun AppScreen(player: PlayerViewModel, themes: ThemeViewModel, theme: Pl
             onDismissRequest = {
                 player.library.resolvePendingRelink(pending.librarySong.id, pending.importedSong.id, relink = false)
             },
-            title = { Text("Coincidencia de biblioteca", color = textColor) },
+            title = { DialogSystemBars(lightBars = theme.id == "soniq"); Text("Coincidencia de biblioteca", color = textColor) },
             text = { Text("El audio importado coincide exactamente con ${pending.librarySong.title}. ¿Quieres volver a vincularlo para recuperar sus favoritos y playlists?",
                 color = mutedColor) },
             confirmButton = {
@@ -189,7 +198,10 @@ private fun AppScreen(player: PlayerViewModel, themes: ThemeViewModel, theme: Pl
             shape = RoundedCornerShape(18.dp)
         )
     }
-    Box(Modifier.fillMaxSize().background(theme.background).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+        if (theme.id == "soniq") SoniqPalette.pageTop else theme.background,
+        if (theme.id == "soniq") SoniqPalette.pageBottom else theme.background
+    ))).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Box(Modifier.fillMaxSize().then(
             if (screen == "player") Modifier.clearAndSetSemantics {} else Modifier
         )) {

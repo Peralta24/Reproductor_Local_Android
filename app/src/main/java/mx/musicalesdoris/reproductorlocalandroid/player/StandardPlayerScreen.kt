@@ -10,8 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +40,9 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
     val art = remember(song?.id, song?.artworkFileName) { song?.let(player.library::artworkFor) }
     val bitmap = rememberArtworkBitmap(art, 280.dp)
     val queue = player.queueSongs()
+    var showQueue by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val artworkSize = (maxHeight * .34f).coerceAtMost(maxWidth - 44.dp).coerceAtMost(280.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .background(Brush.verticalGradient(listOf(theme.topGlow.copy(alpha = .4f), theme.background, theme.bottomGlow.copy(alpha = .25f))))
         .padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -49,7 +52,7 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             TextButton(onClick = importAudio) { Text("+", color = theme.accent, fontSize = 26.sp) }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         if (theme.id == "soniq") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("TU BIBLIOTECA / ARCHIVO LOCAL", color = theme.muted, fontSize = 10.sp)
@@ -57,13 +60,13 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
             }
             Spacer(Modifier.height(18.dp))
         }
-        Box(Modifier.size(280.dp).clip(RoundedCornerShape(theme.corner.dp))
+        Box(Modifier.size(artworkSize).clip(RoundedCornerShape(theme.corner.dp))
             .background(Brush.linearGradient(listOf(theme.topGlow, theme.accent, theme.bottomGlow))),
             contentAlignment = Alignment.Center) {
             if (bitmap != null) Image(bitmap, "Carátula", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text("♫", color = theme.foreground, fontSize = 100.sp)
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song?.title ?: "Sin canción", color = theme.foreground, fontSize = 26.sp,
@@ -76,11 +79,15 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
                     modifier = Modifier.fillMaxWidth().then(if (marqueeEnabled)
                         Modifier.basicMarquee(initialDelayMillis = 1200, velocity = 22.dp) else Modifier))
             }
-            TextButton(onClick = player::toggleFavorite, enabled = song != null) {
-                Text(if (song?.favorite == true) "♥" else "♡", color = theme.accent, fontSize = 30.sp)
+            Box(Modifier.size(48.dp).semantics {
+                    contentDescription = if (song?.favorite == true) "Quitar de favoritos" else "Agregar a favoritos"
+                }.clickable(enabled = song != null, onClick = player::toggleFavorite),
+                contentAlignment = Alignment.Center) {
+                Text(if (song?.favorite == true) "♥" else "♡", color = theme.accent,
+                    fontSize = if (song?.favorite == true) 19.sp else 23.sp)
             }
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(12.dp))
         Slider(value = progress.currentMs.toFloat().coerceIn(0f, progress.durationMs.coerceAtLeast(1).toFloat()),
             onValueChange = { player.seek(it.toInt()) }, valueRange = 0f..progress.durationMs.coerceAtLeast(1).toFloat(),
             enabled = progress.durationMs > 0, colors = SliderDefaults.colors(thumbColor = theme.accent, activeTrackColor = theme.accent))
@@ -89,7 +96,7 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
             Spacer(Modifier.weight(1f))
             Text(formatTime(progress.durationMs), color = theme.muted)
         }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             PlayerButton(if (state.shuffle) "⤨" else "⇄", theme, state.shuffle, player::toggleShuffle)
             PlayerButton("⏮", theme, false, player::previousSong)
@@ -106,25 +113,25 @@ fun StandardPlayerScreen(theme: PlayerTheme, song: Song?, state: PlayerState, pl
             Spacer(Modifier.width(20.dp))
             TextButton(onClick = { player.skip(15_000) }) { Text("15 ↷", color = theme.accent) }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("◀", color = theme.muted)
-            Slider(value = state.volume, onValueChange = player::setVolume,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                colors = SliderDefaults.colors(thumbColor = theme.accent, activeTrackColor = theme.accent))
-            Text("${(state.volume * 100).toInt()} %", color = theme.muted, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("Cola · ${queue.size} canciones", color = theme.foreground, fontSize = 18.sp,
-            fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-            items(queue, key = { it.id }) { item ->
-                Text(item.title, color = if (item.id == song?.id) theme.accent else theme.foreground,
-                    modifier = Modifier.fillMaxWidth().clickable { player.select(item, preserveQueue = true) }
-                        .padding(vertical = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(theme.surface.copy(alpha = .75f))
+            .clickable { showQueue = true }
+            .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("☷", color = theme.accent, fontSize = 24.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Cola de reproducción", color = theme.foreground, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold)
+                Text("${queue.size} ${if (queue.size == 1) "canción" else "canciones"}",
+                    color = theme.muted, fontSize = 12.sp)
             }
+            Text("›", color = theme.accent, fontSize = 24.sp)
         }
+        Spacer(Modifier.height(16.dp))
     }
+    }
+    if (showQueue) PlayerQueueSheet(queue, song?.id, theme, player) { showQueue = false }
 }
 
 @Composable
